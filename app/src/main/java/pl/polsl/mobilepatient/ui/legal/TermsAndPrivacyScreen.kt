@@ -2,8 +2,11 @@ package pl.polsl.mobilepatient.ui.legal
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.http.SslError
 import android.view.ViewGroup
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -159,6 +162,9 @@ fun TermsAndPrivacyScreen(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
+                            allowFileAccess = false
+                            allowContentAccess = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             builtInZoomControls = true
                             displayZoomControls = false
                             useWideViewPort = true
@@ -174,6 +180,22 @@ fun TermsAndPrivacyScreen(
                             }
                         }
                         webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val url = request?.url?.toString().orEmpty()
+                                return !url.startsWith("file:///android_asset/")
+                            }
+
+                            override fun onReceivedSslError(
+                                view: WebView?,
+                                handler: SslErrorHandler?,
+                                error: SslError?
+                            ) {
+                                handler?.cancel()
+                            }
+
                             override fun onPageStarted(
                                 view: WebView?,
                                 url: String?,

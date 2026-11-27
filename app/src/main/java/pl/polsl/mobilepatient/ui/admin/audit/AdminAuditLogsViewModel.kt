@@ -54,38 +54,6 @@ class AdminAuditLogsViewModel(
         _uiState.update { it.copy(selectedFilter = filter) }
     }
 
-//    fun generateTestAuditEvent() {
-//        viewModelScope.launch {
-//            _uiState.update { it.copy(isGeneratingTestEvent = true, errorMessage = null) }
-//            val testEntityId = UUID.randomUUID().toString()
-//            repository.logAuditEvent(
-//                action = "TEST_AUDIT_T11",
-//                entityType = "medical_records",
-//                entityId = testEntityId
-//            ).fold(
-//                onSuccess = {
-//                    _uiState.update {
-//                        it.copy(
-//                            isGeneratingTestEvent = false,
-//                            successMessage = "Zarejestrowano zdarzenie testowe T11 w dzienniku audytu!"
-//                        )
-//                    }
-//                    loadAuditLogs()
-//                },
-//                onFailure = { error ->
-//                    android.util.Log.e("AuditLogVM", "Failed to generate audit event", error)
-//                    _uiState.update {
-//                        it.copy(
-//                            isGeneratingTestEvent = false,
-//                            errorMessage = error.localizedMessage
-//                                ?: "Błąd zapisu zdarzenia testowego do dziennika"
-//                        )
-//                    }
-//                }
-//            )
-//        }
-//    }
-
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
     }

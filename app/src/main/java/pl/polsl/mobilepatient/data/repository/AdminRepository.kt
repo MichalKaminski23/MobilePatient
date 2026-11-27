@@ -253,7 +253,6 @@ class AdminRepository(
 
             Result.success(createdProfile)
         } catch (e: Exception) {
-            android.util.Log.e("AdminRepo", "createDoctor failed", e)
             val msg = when {
                 e.message?.contains("User already registered", ignoreCase = true) == true ->
                     "Użytkownik o podanym adresie e-mail już istnieje w systemie."

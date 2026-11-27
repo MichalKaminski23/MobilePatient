@@ -6,17 +6,16 @@
         </trust-anchors>
     </base-config>
 
-    <!--
-    Certificate Pinning dla domeny Supabase (zakomentowany na czas pracy deweloperskiej):
-
     <domain-config>
         <domain includeSubdomains="true">supabase.co</domain>
-        <pin-set expiration="2028-09-02">
-            <pin digest="SHA-256">elnYVj5Nh5Y1gbN8DfVfm2D5NU23dpLCvZHr+AkQn4c=</pin>
-            <pin digest="SHA-256">LoMHBotttIDko50Gi13uXW71ely7LAttI+rYT8wXF4w=</pin>
+        <pin-set expiration="2028-01-01">
+            <pin digest="SHA-256">kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=</pin>
+            <pin digest="SHA-256">mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=</pin>
+
+            <pin digest="SHA-256">LoMHBotttiDko50Gi13uXW71eIy7LAttI+rYT8wXF4w=</pin>
+            <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>
     </domain-config>
-    -->
 
     <debug-overrides>
         <trust-anchors>

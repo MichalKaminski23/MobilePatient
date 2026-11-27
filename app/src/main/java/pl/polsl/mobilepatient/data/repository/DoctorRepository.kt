@@ -1,6 +1,5 @@
 package pl.polsl.mobilepatient.data.repository
 
-import android.util.Log
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.storage
@@ -53,7 +52,6 @@ class DoctorRepository {
 
             Result.success(patients)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getAssignedPatients: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -69,7 +67,6 @@ class DoctorRepository {
                 .decodeList<ProfileDto>()
             Result.success(patients)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getAllPatients: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -96,7 +93,6 @@ class DoctorRepository {
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd assignPatient: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -123,7 +119,6 @@ class DoctorRepository {
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd removeAssignedPatient: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -141,7 +136,6 @@ class DoctorRepository {
 
             Result.success(profile)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getPatientDetails: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -159,7 +153,6 @@ class DoctorRepository {
             val sorted = records.sortedByDescending { it.created_at ?: "" }
             Result.success(sorted)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getMedicalRecords: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -186,7 +179,6 @@ class DoctorRepository {
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd updateMedicalRecord: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -211,7 +203,6 @@ class DoctorRepository {
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd deleteMedicalRecord: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -229,7 +220,6 @@ class DoctorRepository {
             val sorted = prescriptions.sortedByDescending { it.issued_at ?: "" }
             Result.success(sorted)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getPrescriptionsForPatient: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -241,7 +231,6 @@ class DoctorRepository {
                 .decodeList<ClinicDto>()
             Result.success(clinics)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getClinics: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -272,7 +261,6 @@ class DoctorRepository {
 
             Result.success(filesWithUrls.sortedByDescending { it.created_at ?: "" })
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getMedicalFilesForPatient: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -320,7 +308,6 @@ class DoctorRepository {
 
             Result.success(inserted)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd uploadMedicalFileForPatient: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -349,7 +336,6 @@ class DoctorRepository {
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd deleteMedicalFileForPatient: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -360,7 +346,6 @@ class DoctorRepository {
             val bytes = bucket.downloadAuthenticated(storagePath)
             Result.success(bytes)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd downloadFileBytes: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -385,7 +370,6 @@ class DoctorRepository {
 
             Result.success(newRecord)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd addMedicalRecord: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -410,7 +394,6 @@ class DoctorRepository {
 
             Result.success(created)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd createPrescription: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -435,7 +418,6 @@ class DoctorRepository {
 
             Result.success(created)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd createAppointment: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -486,7 +468,6 @@ class DoctorRepository {
 
             Result.success(resultList)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd getAppointmentsForDoctor: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -513,7 +494,6 @@ class DoctorRepository {
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("DoctorRepository", "Błąd updateAppointmentStatus: ${e.message}", e)
             Result.failure(e)
         }
     }

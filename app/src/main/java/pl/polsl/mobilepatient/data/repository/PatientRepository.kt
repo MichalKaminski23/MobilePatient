@@ -112,12 +112,7 @@ class PatientRepository {
             val filesWithUrls = files.map { file ->
                 val signedUrl = try {
                     bucket.createSignedUrl(path = file.storage_path, expiresIn = 24.hours)
-                } catch (e: Exception) {
-                    android.util.Log.e(
-                        "PatientRepository",
-                        "Błąd createSignedUrl dla ${file.storage_path}",
-                        e
-                    )
+                } catch (_: Exception) {
                     try {
                         bucket.publicUrl(file.storage_path)
                     } catch (_: Exception) {
