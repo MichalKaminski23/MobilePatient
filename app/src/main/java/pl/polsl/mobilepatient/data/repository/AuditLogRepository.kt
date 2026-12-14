@@ -16,10 +16,11 @@ class AuditLogRepository {
         actorId: String? = null
     ): Result<Unit> {
         return try {
-            val resolvedActorId = actorId
-                ?: client.auth.currentUserOrNull()?.id
+            val resolvedActorId = client.auth.currentUserOrNull()?.id
                 ?: client.auth.currentSessionOrNull()?.user?.id
                 ?: SupabaseProvider.cachedUserId
+                ?: actorId
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji użytkownika."))
             val validEntityId = if (isValidUuid(entityId)) entityId else null
             val insert = AuditLogInsertDto(
                 actor_id = resolvedActorId,

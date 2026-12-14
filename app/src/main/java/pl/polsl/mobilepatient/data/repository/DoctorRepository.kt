@@ -2,7 +2,9 @@ package pl.polsl.mobilepatient.data.repository
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlin.time.Duration.Companion.hours
 import pl.polsl.mobilepatient.data.dto.AppointmentDto
 import pl.polsl.mobilepatient.data.dto.AppointmentInsertDto
@@ -20,6 +22,17 @@ import pl.polsl.mobilepatient.data.network.SupabaseProvider
 
 class DoctorRepository {
 
+    companion object {
+        private const val DEFAULT_LIST_LIMIT = 200L
+        private const val MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
+        private val ALLOWED_MIME_TYPES = setOf(
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "application/pdf"
+        )
+    }
+
     private val client = SupabaseProvider.client
     private val auditLogRepository = AuditLogRepository()
 
@@ -34,6 +47,7 @@ class DoctorRepository {
                     filter {
                         eq("doctor_id", doctorId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<DoctorPatientRelationDto>()
 
@@ -47,6 +61,7 @@ class DoctorRepository {
                     filter {
                         isIn("id", patientIds)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<ProfileDto>()
 
@@ -58,12 +73,8 @@ class DoctorRepository {
 
     suspend fun getAllPatients(): Result<List<ProfileDto>> {
         return try {
-            val patients = client.from("profiles")
-                .select {
-                    filter {
-                        eq("role", "patient")
-                    }
-                }
+            val patients = client.postgrest
+                .rpc("list_assignable_patients")
                 .decodeList<ProfileDto>()
             Result.success(patients)
         } catch (e: Exception) {
@@ -147,6 +158,7 @@ class DoctorRepository {
                     filter {
                         eq("patient_id", patientId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<MedicalRecordDto>()
 
@@ -159,12 +171,16 @@ class DoctorRepository {
 
     suspend fun updateMedicalRecord(recordId: String, description: String): Result<Unit> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+
             client.from("medical_records")
                 .update(
                     mapOf("description" to description)
                 ) {
                     filter {
                         eq("id", recordId)
+                        eq("doctor_id", currentDoctorId)
                     }
                 }
 
@@ -172,7 +188,8 @@ class DoctorRepository {
                 auditLogRepository.logEvent(
                     action = "UPDATE_RECORD",
                     entityType = "medical_records",
-                    entityId = recordId
+                    entityId = recordId,
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }
@@ -185,10 +202,14 @@ class DoctorRepository {
 
     suspend fun deleteMedicalRecord(recordId: String): Result<Unit> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+
             client.from("medical_records")
                 .delete {
                     filter {
                         eq("id", recordId)
+                        eq("doctor_id", currentDoctorId)
                     }
                 }
 
@@ -196,7 +217,8 @@ class DoctorRepository {
                 auditLogRepository.logEvent(
                     action = "DELETE_RECORD",
                     entityType = "medical_records",
-                    entityId = recordId
+                    entityId = recordId,
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }
@@ -214,6 +236,7 @@ class DoctorRepository {
                     filter {
                         eq("patient_id", patientId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<PrescriptionDto>()
 
@@ -227,7 +250,9 @@ class DoctorRepository {
     suspend fun getClinics(): Result<List<ClinicDto>> {
         return try {
             val clinics = client.from("clinics")
-                .select()
+                .select {
+                    limit(count = DEFAULT_LIST_LIMIT)
+                }
                 .decodeList<ClinicDto>()
             Result.success(clinics)
         } catch (e: Exception) {
@@ -242,19 +267,16 @@ class DoctorRepository {
                     filter {
                         eq("patient_id", patientId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<MedicalFileDto>()
 
             val bucket = client.storage.from("medical-scans")
             val filesWithUrls = files.map { file ->
                 val signedUrl = try {
-                    bucket.publicUrl(file.storage_path)
+                    bucket.createSignedUrl(path = file.storage_path, expiresIn = 1.hours)
                 } catch (_: Exception) {
-                    try {
-                        bucket.createSignedUrl(path = file.storage_path, expiresIn = 24.hours)
-                    } catch (_: Exception) {
-                        null
-                    }
+                    null
                 }
                 file.copy(signed_url = signedUrl)
             }
@@ -273,21 +295,42 @@ class DoctorRepository {
         bytes: ByteArray
     ): Result<MedicalFileDto> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+            if (doctorId.isNotBlank() && doctorId != currentDoctorId) {
+                return Result.failure(IllegalStateException("Niezgodny identyfikator zalogowanego lekarza."))
+            }
+
+            if (bytes.size > MAX_FILE_SIZE_BYTES) {
+                return Result.failure(IllegalArgumentException("Maksymalny rozmiar pliku to 10 MB."))
+            }
+            val normalizedMime = if (mimeType.equals("image/jpg", ignoreCase = true)) {
+                "image/jpeg"
+            } else {
+                mimeType.lowercase()
+            }
+            if (normalizedMime !in ALLOWED_MIME_TYPES) {
+                return Result.failure(
+                    IllegalArgumentException("Obsługiwane są wyłącznie pliki JPG, PNG, WEBP oraz PDF.")
+                )
+            }
+
             val cleanName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val storagePath = "$patientId/${System.currentTimeMillis()}_$cleanName"
 
             val bucket = client.storage.from("medical-scans")
             bucket.upload(path = storagePath, data = bytes) {
                 upsert = true
+                contentType = ContentType.parse(normalizedMime)
             }
 
             val insertDto = MedicalFileInsertDto(
                 patient_id = patientId,
-                uploaded_by = doctorId,
+                uploaded_by = currentDoctorId,
                 medical_record_id = null,
                 storage_path = storagePath,
                 file_name = fileName,
-                mime_type = mimeType
+                mime_type = normalizedMime
             )
 
             val inserted = client.from("medical_files")
@@ -301,7 +344,7 @@ class DoctorRepository {
                     action = "UPLOAD_FILE",
                     entityType = "medical_files",
                     entityId = inserted.id,
-                    actorId = doctorId
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }
@@ -352,8 +395,12 @@ class DoctorRepository {
 
     suspend fun addMedicalRecord(record: MedicalRecordInsertDto): Result<MedicalRecordDto> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+            val sanitizedRecord = record.copy(doctor_id = currentDoctorId)
+
             val newRecord = client.from("medical_records")
-                .insert(record) {
+                .insert(sanitizedRecord) {
                     select()
                 }
                 .decodeSingle<MedicalRecordDto>()
@@ -363,7 +410,7 @@ class DoctorRepository {
                     action = "CREATE_RECORD",
                     entityType = "medical_records",
                     entityId = newRecord.id,
-                    actorId = record.doctor_id
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }
@@ -376,8 +423,12 @@ class DoctorRepository {
 
     suspend fun createPrescription(prescription: PrescriptionInsertDto): Result<PrescriptionDto> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+            val sanitizedPrescription = prescription.copy(doctor_id = currentDoctorId)
+
             val created = client.from("prescriptions")
-                .insert(prescription) {
+                .insert(sanitizedPrescription) {
                     select()
                 }
                 .decodeSingle<PrescriptionDto>()
@@ -387,7 +438,7 @@ class DoctorRepository {
                     action = "CREATE_PRESCRIPTION",
                     entityType = "prescriptions",
                     entityId = created.id,
-                    actorId = prescription.doctor_id
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }
@@ -400,8 +451,12 @@ class DoctorRepository {
 
     suspend fun createAppointment(appointment: AppointmentInsertDto): Result<AppointmentDto> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+            val sanitizedAppointment = appointment.copy(doctor_id = currentDoctorId)
+
             val created = client.from("appointments")
-                .insert(appointment) {
+                .insert(sanitizedAppointment) {
                     select()
                 }
                 .decodeSingle<AppointmentDto>()
@@ -411,7 +466,7 @@ class DoctorRepository {
                     action = "CREATE_APPOINTMENT",
                     entityType = "appointments",
                     entityId = created.id,
-                    actorId = appointment.doctor_id
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }
@@ -429,6 +484,7 @@ class DoctorRepository {
                     filter {
                         eq("doctor_id", doctorId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<AppointmentDto>()
 
@@ -442,6 +498,7 @@ class DoctorRepository {
                     filter {
                         isIn("id", patientIds)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<ProfileDto>()
                 .associateBy { it.id }
@@ -474,12 +531,16 @@ class DoctorRepository {
 
     suspend fun updateAppointmentStatus(appointmentId: String, newStatus: String): Result<Unit> {
         return try {
+            val currentDoctorId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji lekarza."))
+
             client.from("appointments")
                 .update(
                     mapOf("status" to newStatus)
                 ) {
                     filter {
                         eq("id", appointmentId)
+                        eq("doctor_id", currentDoctorId)
                     }
                 }
 
@@ -487,7 +548,8 @@ class DoctorRepository {
                 auditLogRepository.logEvent(
                     action = "UPDATE_APPOINTMENT_STATUS",
                     entityType = "appointments",
-                    entityId = appointmentId
+                    entityId = appointmentId,
+                    actorId = currentDoctorId
                 )
             } catch (_: Exception) {
             }

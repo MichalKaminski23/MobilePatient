@@ -5,6 +5,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import pl.polsl.mobilepatient.BuildConfig
 import pl.polsl.mobilepatient.data.dto.ProfileDto
 import pl.polsl.mobilepatient.data.network.SupabaseProvider
@@ -45,7 +46,18 @@ class UserRepository(
                 ?: client.auth.currentSessionOrNull()?.user?.email
 
             val profile = client.from("profiles")
-                .select {
+                .select(
+                    columns = Columns.list(
+                        "id",
+                        "first_name",
+                        "last_name",
+                        "pesel",
+                        "phone",
+                        "address",
+                        "role",
+                        "must_change_password"
+                    )
+                ) {
                     filter {
                         eq("id", userId)
                     }
@@ -55,7 +67,7 @@ class UserRepository(
 
             Result.success(profile.copy(email = email))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException("Nie udało się pobrać danych profilu.", e))
         }
     }
 
@@ -125,7 +137,9 @@ class UserRepository(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(
+                IllegalStateException("Nie udało się zmienić hasła. Spróbuj ponownie.", e)
+            )
         }
     }
 }

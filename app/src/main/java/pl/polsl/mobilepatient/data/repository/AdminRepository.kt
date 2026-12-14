@@ -6,6 +6,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -21,6 +22,10 @@ class AdminRepository(
     private val client: SupabaseClient = SupabaseProvider.client
 ) {
 
+    companion object {
+        private const val DEFAULT_LIST_LIMIT = 200L
+    }
+
     private val userRepository = UserRepository()
     suspend fun getCurrentUserId(): String? {
         return userRepository.getCurrentUserId()
@@ -31,7 +36,9 @@ class AdminRepository(
     suspend fun getClinics(): Result<List<ClinicDto>> {
         return try {
             val clinics = client.from("clinics")
-                .select()
+                .select {
+                    limit(count = DEFAULT_LIST_LIMIT)
+                }
                 .decodeList<ClinicDto>()
                 .sortedBy { it.name }
             Result.success(clinics)
@@ -92,12 +99,17 @@ class AdminRepository(
             val rawLogs = client.from("audit_logs")
                 .select {
                     order(column = "created_at", order = Order.DESCENDING)
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<AuditLogDto>()
 
             val profiles = try {
                 client.from("profiles")
-                    .select()
+                    .select(
+                        columns = Columns.list("id", "first_name", "last_name", "role")
+                    ) {
+                        limit(count = DEFAULT_LIST_LIMIT)
+                    }
                     .decodeList<ProfileDto>()
                     .associateBy { it.id }
             } catch (_: Exception) {
@@ -135,7 +147,9 @@ class AdminRepository(
     suspend fun getUsers(): Result<List<ProfileDto>> {
         return try {
             val profiles = client.from("profiles")
-                .select()
+                .select {
+                    limit(count = DEFAULT_LIST_LIMIT)
+                }
                 .decodeList<ProfileDto>()
                 .sortedWith(compareBy({ it.last_name }, { it.first_name }))
             Result.success(profiles)
@@ -202,29 +216,24 @@ class AdminRepository(
                 this.data = buildJsonObject {
                     put("first_name", firstName.trim())
                     put("last_name", lastName.trim())
-                    put("role", "doctor")
-                    put("must_change_password", true)
                 }
             }
 
             val newUserId = userInfo?.id ?: tempClient.auth.currentUserOrNull()?.id
             ?: return Result.failure(IllegalStateException("Nie udało się zarejestrować konta lekarza."))
 
-            try {
-                client.from("profiles")
-                    .update({
-                        set("role", "doctor")
-                        set("must_change_password", true)
-                        if (!pesel.isNullOrBlank()) set("pesel", pesel.trim())
-                        if (!phone.isNullOrBlank()) set("phone", phone.trim())
-                        if (!address.isNullOrBlank()) set("address", address.trim())
-                    }) {
-                        filter {
-                            eq("id", newUserId)
-                        }
+            client.from("profiles")
+                .update({
+                    set("role", "doctor")
+                    set("must_change_password", true)
+                    if (!pesel.isNullOrBlank()) set("pesel", pesel.trim())
+                    if (!phone.isNullOrBlank()) set("phone", phone.trim())
+                    if (!address.isNullOrBlank()) set("address", address.trim())
+                }) {
+                    filter {
+                        eq("id", newUserId)
                     }
-            } catch (_: Exception) {
-            }
+                }
 
             try {
                 auditLogRepository.logEvent(
@@ -260,7 +269,7 @@ class AdminRepository(
                 e.message?.contains("Password should be at least", ignoreCase = true) == true ->
                     "Hasło musi mieć co najmniej 6 znaków."
 
-                else -> e.message ?: "Nie udało się utworzyć konta lekarza."
+                else -> "Nie udało się utworzyć konta lekarza. Spróbuj ponownie."
             }
             Result.failure(Exception(msg, e))
         } finally {

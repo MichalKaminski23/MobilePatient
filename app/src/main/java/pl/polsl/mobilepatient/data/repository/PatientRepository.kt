@@ -1,7 +1,9 @@
 package pl.polsl.mobilepatient.data.repository
 
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import pl.polsl.mobilepatient.data.dto.AppointmentDto
 import pl.polsl.mobilepatient.data.dto.AppointmentInsertDto
 import pl.polsl.mobilepatient.data.dto.ClinicDto
@@ -15,6 +17,17 @@ import pl.polsl.mobilepatient.data.network.SupabaseProvider
 import kotlin.time.Duration.Companion.hours
 
 class PatientRepository {
+
+    companion object {
+        private const val DEFAULT_LIST_LIMIT = 200L
+        private const val MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
+        private val ALLOWED_MIME_TYPES = setOf(
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "application/pdf"
+        )
+    }
 
     private val client = SupabaseProvider.client
     private val userRepository = UserRepository()
@@ -34,6 +47,7 @@ class PatientRepository {
                     filter {
                         eq("patient_id", userId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<MedicalRecordDto>()
 
@@ -54,6 +68,7 @@ class PatientRepository {
                     filter {
                         eq("patient_id", userId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<PrescriptionDto>()
 
@@ -105,19 +120,16 @@ class PatientRepository {
                     filter {
                         eq("patient_id", userId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<MedicalFileDto>()
 
             val bucket = client.storage.from("medical-scans")
             val filesWithUrls = files.map { file ->
                 val signedUrl = try {
-                    bucket.createSignedUrl(path = file.storage_path, expiresIn = 24.hours)
+                    bucket.createSignedUrl(path = file.storage_path, expiresIn = 1.hours)
                 } catch (_: Exception) {
-                    try {
-                        bucket.publicUrl(file.storage_path)
-                    } catch (_: Exception) {
-                        null
-                    }
+                    null
                 }
                 file.copy(signed_url = signedUrl)
             }
@@ -182,12 +194,27 @@ class PatientRepository {
             val userId = getCurrentUserId()
                 ?: return Result.failure(IllegalStateException("Brak aktywnej sesji użytkownika."))
 
+            if (bytes.size > MAX_FILE_SIZE_BYTES) {
+                return Result.failure(IllegalArgumentException("Maksymalny rozmiar pliku to 10 MB."))
+            }
+            val normalizedMime = if (mimeType.equals("image/jpg", ignoreCase = true)) {
+                "image/jpeg"
+            } else {
+                mimeType.lowercase()
+            }
+            if (normalizedMime !in ALLOWED_MIME_TYPES) {
+                return Result.failure(
+                    IllegalArgumentException("Obsługiwane są wyłącznie pliki JPG, PNG, WEBP oraz PDF.")
+                )
+            }
+
             val cleanName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val storagePath = "$userId/${System.currentTimeMillis()}_$cleanName"
 
             val bucket = client.storage.from("medical-scans")
             bucket.upload(path = storagePath, data = bytes) {
                 upsert = true
+                contentType = ContentType.parse(normalizedMime)
             }
 
             val insertDto = MedicalFileInsertDto(
@@ -196,7 +223,7 @@ class PatientRepository {
                 medical_record_id = null,
                 storage_path = storagePath,
                 file_name = fileName,
-                mime_type = mimeType
+                mime_type = normalizedMime
             )
 
             val inserted = client.from("medical_files")
@@ -216,7 +243,7 @@ class PatientRepository {
             }
 
             val signedUrl = try {
-                bucket.createSignedUrl(path = storagePath, expiresIn = 24.hours)
+                bucket.createSignedUrl(path = storagePath, expiresIn = 1.hours)
             } catch (_: Exception) {
                 null
             }
@@ -230,7 +257,9 @@ class PatientRepository {
     suspend fun getAvailableClinics(): Result<List<ClinicDto>> {
         return try {
             val clinics = client.from("clinics")
-                .select()
+                .select {
+                    limit(count = DEFAULT_LIST_LIMIT)
+                }
                 .decodeList<ClinicDto>()
             Result.success(clinics)
         } catch (e: Exception) {
@@ -240,12 +269,8 @@ class PatientRepository {
 
     suspend fun getAvailableDoctors(): Result<List<ProfileDto>> {
         return try {
-            val doctors = client.from("profiles")
-                .select {
-                    filter {
-                        eq("role", "doctor")
-                    }
-                }
+            val doctors = client.postgrest
+                .rpc("get_public_doctors")
                 .decodeList<ProfileDto>()
             Result.success(doctors)
         } catch (e: Exception) {
@@ -263,6 +288,7 @@ class PatientRepository {
                     filter {
                         eq("patient_id", userId)
                     }
+                    limit(count = DEFAULT_LIST_LIMIT)
                 }
                 .decodeList<AppointmentDto>()
 
@@ -299,8 +325,16 @@ class PatientRepository {
 
     suspend fun bookAppointment(appointment: AppointmentInsertDto): Result<AppointmentDto> {
         return try {
+            val userId = getCurrentUserId()
+                ?: return Result.failure(IllegalStateException("Brak aktywnej sesji użytkownika."))
+
+            val sanitizedAppointment = appointment.copy(
+                patient_id = userId,
+                status = "scheduled"
+            )
+
             val inserted = client.from("appointments")
-                .insert(appointment) {
+                .insert(sanitizedAppointment) {
                     select()
                 }
                 .decodeSingle<AppointmentDto>()
@@ -310,7 +344,7 @@ class PatientRepository {
                     action = "BOOK_APPOINTMENT",
                     entityType = "appointments",
                     entityId = inserted.id,
-                    actorId = appointment.patient_id
+                    actorId = userId
                 )
             } catch (_: Exception) {
             }

@@ -1,8 +1,13 @@
--- Rozszerzenia wymagane przez schemat bazy.
+-- ============================================================================
+-- 01-schemat.sql — Schemat bazy danych MobilnyPacjent (PostgreSQL / Supabase)
+-- Kolejność wykonania: 01 -> 02 -> 03 -> 04 -> 05
+-- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- Tabele aplikacyjne. Schemat auth.users jest zarządzany przez Supabase Auth.
+-- ============================================================================
+-- 1. TABELE APLIKACYJNE (auth.users zarządzane przez Supabase Auth)
+-- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -87,7 +92,9 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- Indeksy wspierające najczęstsze zapytania aplikacji.
+-- ============================================================================
+-- 2. INDEKSY
+-- ============================================================================
 
 CREATE INDEX IF NOT EXISTS idx_appointments_patient
     ON public.appointments(patient_id, scheduled_at);

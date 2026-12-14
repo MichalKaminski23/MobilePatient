@@ -4,6 +4,7 @@ import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import pl.polsl.mobilepatient.data.dto.ShortProfileDto
 import pl.polsl.mobilepatient.data.network.SupabaseProvider
 
@@ -34,7 +35,9 @@ class AuthRepository {
 
             val profile = client
                 .from("profiles")
-                .select {
+                .select(
+                    columns = Columns.list("id", "first_name", "last_name", "role", "must_change_password")
+                ) {
                     filter {
                         eq("id", userId)
                     }
@@ -99,7 +102,9 @@ class AuthRepository {
 
             val profile = client
                 .from("profiles")
-                .select {
+                .select(
+                    columns = Columns.list("id", "first_name", "last_name", "role", "must_change_password")
+                ) {
                     filter {
                         eq("id", userId)
                     }
@@ -123,7 +128,7 @@ class AuthRepository {
         } catch (exception: Exception) {
             Result.failure(
                 IllegalStateException(
-                    "Błąd autoryzacji biometrycznej: ${exception.localizedMessage ?: "Wymagane logowanie hasłem."}",
+                    "Nie udało się zweryfikować sesji biometrycznej. Zaloguj się za pomocą hasła.",
                     exception
                 )
             )
