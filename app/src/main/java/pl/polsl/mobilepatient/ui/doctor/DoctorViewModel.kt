@@ -11,6 +11,7 @@ import pl.polsl.mobilepatient.data.dto.MedicalRecordDto
 import pl.polsl.mobilepatient.data.dto.MedicalRecordInsertDto
 import pl.polsl.mobilepatient.data.dto.PrescriptionInsertDto
 import pl.polsl.mobilepatient.data.repository.DoctorRepository
+import pl.polsl.mobilepatient.data.security.InputValidator
 import java.time.LocalDate
 import kotlin.random.Random
 
@@ -59,6 +60,13 @@ class DoctorViewModel(
     }
 
     fun selectPatient(patientId: String) {
+        if (!InputValidator.isValidUuid(patientId)) {
+            val current = _uiState.value as? DoctorUiState.Success ?: return
+            _uiState.value = current.copy(
+                actionErrorMessage = "Nieprawidłowy identyfikator pacjenta."
+            )
+            return
+        }
         viewModelScope.launch {
             val current = _uiState.value as? DoctorUiState.Success ?: return@launch
             val patientResult = repository.getPatientDetails(patientId)

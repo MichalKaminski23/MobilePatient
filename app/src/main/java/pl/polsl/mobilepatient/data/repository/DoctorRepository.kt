@@ -19,12 +19,13 @@ import pl.polsl.mobilepatient.data.dto.PrescriptionDto
 import pl.polsl.mobilepatient.data.dto.PrescriptionInsertDto
 import pl.polsl.mobilepatient.data.dto.ProfileDto
 import pl.polsl.mobilepatient.data.network.SupabaseProvider
+import pl.polsl.mobilepatient.data.security.InputValidator
 
 class DoctorRepository {
 
     companion object {
         private const val DEFAULT_LIST_LIMIT = 200L
-        private const val MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
+        private const val MAX_FILE_SIZE_BYTES = InputValidator.MAX_FILE_SIZE_BYTES
         private val ALLOWED_MIME_TYPES = setOf(
             "image/jpeg",
             "image/png",
@@ -315,7 +316,14 @@ class DoctorRepository {
                 )
             }
 
-            val cleanName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            if (!InputValidator.hasValidMagicBytes(bytes, normalizedMime)) {
+                return Result.failure(
+                    IllegalArgumentException("Zawartość pliku nie odpowiada deklarowanemu formatowi.")
+                )
+            }
+
+            val safeDisplayName = InputValidator.sanitizeDisplayFileName(fileName)
+            val cleanName = InputValidator.sanitizeStorageFileName(safeDisplayName)
             val storagePath = "$patientId/${System.currentTimeMillis()}_$cleanName"
 
             val bucket = client.storage.from("medical-scans")
@@ -329,7 +337,7 @@ class DoctorRepository {
                 uploaded_by = currentDoctorId,
                 medical_record_id = null,
                 storage_path = storagePath,
-                file_name = fileName,
+                file_name = safeDisplayName,
                 mime_type = normalizedMime
             )
 

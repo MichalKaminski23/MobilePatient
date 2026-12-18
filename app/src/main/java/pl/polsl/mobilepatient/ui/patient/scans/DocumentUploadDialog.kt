@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import pl.polsl.mobilepatient.data.security.InputValidator
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,6 +88,7 @@ fun DocumentUploadDialog(
     val dateStamp =
         remember { SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date()) }
     var customName by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val (pdfDisplayName, pdfByteSize) = remember(initialUri, isDirectPdf) {
         if (isDirectPdf && initialUri != null) {
@@ -451,7 +453,10 @@ fun DocumentUploadDialog(
 
                             OutlinedTextField(
                                 value = customName,
-                                onValueChange = { customName = it },
+                                onValueChange = {
+                                    customName = it.take(InputValidator.MAX_FILE_NAME_LENGTH)
+                                    validationError = null
+                                },
                                 label = { Text("Wpisz tytuł lub opis badania") },
                                 placeholder = {
                                     Text(
@@ -466,6 +471,15 @@ fun DocumentUploadDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                             )
+
+                            if (validationError != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = validationError ?: "",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
                     }
                 }
@@ -486,6 +500,12 @@ fun DocumentUploadDialog(
 
                     Button(
                         onClick = {
+                            validationError = null
+                            if (isDirectPdf && pdfByteSize > InputValidator.MAX_FILE_SIZE_BYTES) {
+                                validationError = "Maksymalny rozmiar pliku to 10 MB."
+                                return@Button
+                            }
+
                             val ext = when (selectedFormat) {
                                 "PNG" -> ".png"
                                 "PDF" -> ".pdf"
@@ -496,19 +516,30 @@ fun DocumentUploadDialog(
                                 "PDF" -> "application/pdf"
                                 else -> "image/jpeg"
                             }
-                            val baseName = customName.trim().ifEmpty {
+                            val rawBaseName = customName.trim().ifEmpty {
                                 if (isDirectPdf && pdfDisplayName.isNotEmpty()) {
                                     pdfDisplayName.substringBeforeLast(".")
                                 } else {
                                     selectedCategory
                                 }
                             }
-                            val finalFileName = "${baseName}_$dateStamp$ext"
+                            val safeBaseName = InputValidator.sanitizeDisplayFileName(
+                                rawBaseName,
+                                maxLength = InputValidator.MAX_FILE_NAME_LENGTH - 20
+                            )
+                            val finalFileName = "${safeBaseName}_$dateStamp$ext"
 
-                            val bytes = when {
+                            var exceededLimit = false
+                            val bytes: ByteArray = when {
                                 isDirectPdf && initialUri != null -> {
-                                    context.contentResolver.openInputStream(initialUri)
-                                        ?.use { it.readBytes() } ?: ByteArray(0)
+                                    val read = context.contentResolver.openInputStream(initialUri)
+                                        ?.use { InputValidator.readStreamBounded(it) }
+                                    if (read == null) {
+                                        exceededLimit = true
+                                        ByteArray(0)
+                                    } else {
+                                        read
+                                    }
                                 }
 
                                 initialBitmap != null -> {
@@ -537,36 +568,47 @@ fun DocumentUploadDialog(
                                 }
 
                                 initialUri != null -> {
-                                    val input = context.contentResolver.openInputStream(initialUri)
-                                    val bmp = BitmapFactory.decodeStream(input)
-                                    input?.close()
-                                    if (bmp != null) {
-                                        when (selectedFormat) {
-                                            "PDF" -> createPdfFromBitmap(bmp)
-                                            "PNG" -> {
-                                                val stream = ByteArrayOutputStream()
-                                                bmp.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                                                stream.toByteArray()
-                                            }
-
-                                            else -> {
-                                                val stream = ByteArrayOutputStream()
-                                                bmp.compress(Bitmap.CompressFormat.JPEG, 90, stream)
-                                                stream.toByteArray()
-                                            }
-                                        }
+                                    val rawBytes = context.contentResolver.openInputStream(initialUri)
+                                        ?.use { InputValidator.readStreamBounded(it) }
+                                    if (rawBytes == null) {
+                                        exceededLimit = true
+                                        ByteArray(0)
                                     } else {
-                                        context.contentResolver.openInputStream(initialUri)
-                                            ?.use { it.readBytes() } ?: ByteArray(0)
+                                        val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
+                                        if (bmp != null) {
+                                            when (selectedFormat) {
+                                                "PDF" -> createPdfFromBitmap(bmp)
+                                                "PNG" -> {
+                                                    val stream = ByteArrayOutputStream()
+                                                    bmp.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                                                    stream.toByteArray()
+                                                }
+
+                                                else -> {
+                                                    val stream = ByteArrayOutputStream()
+                                                    bmp.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+                                                    stream.toByteArray()
+                                                }
+                                            }
+                                        } else {
+                                            rawBytes
+                                        }
                                     }
                                 }
 
                                 else -> ByteArray(0)
                             }
 
-                            if (bytes.isNotEmpty()) {
-                                onConfirm(finalFileName, mime, bytes)
+                            if (exceededLimit || bytes.size > InputValidator.MAX_FILE_SIZE_BYTES) {
+                                validationError = "Maksymalny rozmiar pliku to 10 MB."
+                                return@Button
                             }
+                            if (bytes.isEmpty() || !InputValidator.hasValidMagicBytes(bytes, mime)) {
+                                validationError = "Wybrany plik jest uszkodzony lub niezgodny z formatem $selectedFormat."
+                                return@Button
+                            }
+
+                            onConfirm(finalFileName, mime, bytes)
                         },
                         modifier = Modifier.weight(1.3f),
                         shape = RoundedCornerShape(12.dp),

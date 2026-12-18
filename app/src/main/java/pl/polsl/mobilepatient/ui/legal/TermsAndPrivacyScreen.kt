@@ -1,6 +1,5 @@
 package pl.polsl.mobilepatient.ui.legal
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.view.ViewGroup
@@ -47,7 +46,6 @@ import pl.polsl.mobilepatient.ui.theme.ThemeManager
 import pl.polsl.mobilepatient.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TermsAndPrivacyScreen(
     onBack: () -> Unit
@@ -160,8 +158,8 @@ fun TermsAndPrivacyScreen(
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
                         settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
+                            javaScriptEnabled = false
+                            domStorageEnabled = false
                             allowFileAccess = false
                             allowContentAccess = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW

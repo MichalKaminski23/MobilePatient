@@ -4,12 +4,17 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import androidx.fragment.app.FragmentActivity
 import pl.polsl.mobilepatient.data.network.SupabaseProvider
+import pl.polsl.mobilepatient.data.security.InputValidator
 import pl.polsl.mobilepatient.notifications.NotificationHelper
 import pl.polsl.mobilepatient.ui.theme.ThemeManager
 
 class MainActivity : FragmentActivity() {
+
+    private val deepLinkPatientIdState = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SupabaseProvider.init(applicationContext)
@@ -19,27 +24,22 @@ class MainActivity : FragmentActivity() {
         )
         ThemeManager.init(applicationContext)
         NotificationHelper.createNotificationChannels(applicationContext)
-        val deepLinkPatientId = extractPatientIdFromIntent(intent)
+        deepLinkPatientIdState.value = extractPatientIdFromIntent(intent)
         setContent {
-            MobilePatientApp(deepLinkPatientId = deepLinkPatientId)
+            MobilePatientApp(deepLinkPatientId = deepLinkPatientIdState.value)
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val parsedPatientId = extractPatientIdFromIntent(intent)
+        if (parsedPatientId != null) {
+            deepLinkPatientIdState.value = parsedPatientId
+        }
     }
 
     private fun extractPatientIdFromIntent(intent: Intent?): String? {
-        val data = intent?.data ?: return null
-        if (data.scheme == "medapp" && data.host == "patient") {
-            val path = data.path?.trim('/')
-            return if (!path.isNullOrEmpty()) {
-                path
-            } else {
-                data.pathSegments.lastOrNull()
-            }
-        }
-        return null
+        return InputValidator.extractValidPatientId(intent?.data)
     }
 }

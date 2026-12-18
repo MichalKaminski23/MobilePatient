@@ -13,6 +13,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import pl.polsl.mobilepatient.data.security.InputValidator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -264,8 +265,7 @@ private fun OsmMapView(
     clinic: ClinicDto?,
     modifier: Modifier = Modifier
 ) {
-    val lat = clinic?.latitude ?: 50.2885
-    val lng = clinic?.longitude ?: 18.6775
+    val (lat, lng) = InputValidator.sanitizeCoordinates(clinic?.latitude, clinic?.longitude)
 
     val delta = 0.007
     val minLng = lng - delta
@@ -678,12 +678,13 @@ private fun ClinicsListView(
 }
 
 private fun openDialer(context: Context, phone: String?) {
-    if (phone.isNullOrBlank()) {
-        Toast.makeText(context, "Brak numeru telefonu dla tej placówki", Toast.LENGTH_SHORT).show()
+    val sanitizedPhone = InputValidator.sanitizePhoneForDialer(phone)
+    if (sanitizedPhone == null) {
+        Toast.makeText(context, "Brak prawidłowego numeru telefonu dla tej placówki", Toast.LENGTH_SHORT).show()
         return
     }
     try {
-        val intent = Intent(Intent.ACTION_DIAL, "tel:${phone.replace(" ", "")}".toUri())
+        val intent = Intent(Intent.ACTION_DIAL, "tel:$sanitizedPhone".toUri())
         context.startActivity(intent)
     } catch (_: Exception) {
         Toast.makeText(context, "Nie można uruchomić aplikacji telefonu", Toast.LENGTH_SHORT).show()
@@ -692,9 +693,9 @@ private fun openDialer(context: Context, phone: String?) {
 
 private fun openNavigation(context: Context, clinic: ClinicDto) {
     try {
-        val encodedName = Uri.encode(clinic.name)
-        val uri =
-            "geo:${clinic.latitude},${clinic.longitude}?q=${clinic.latitude},${clinic.longitude}($encodedName)".toUri()
+        val (lat, lng) = InputValidator.sanitizeCoordinates(clinic.latitude, clinic.longitude)
+        val encodedName = Uri.encode(clinic.name.take(120))
+        val uri = "geo:$lat,$lng?q=$lat,$lng($encodedName)".toUri()
         val intent = Intent(Intent.ACTION_VIEW, uri)
         context.startActivity(intent)
     } catch (_: Exception) {
